@@ -578,7 +578,7 @@ export class Course {
   }
 
   private placeBoxes(rng: Rng) {
-    let d = 170;
+    let d = 130;
     while (d < COURSE_LENGTH - 140) {
       const s = this.sectionAt(d);
       // Keep rows off ramps so nobody has to choose between a trick and an item by accident.
@@ -591,7 +591,7 @@ export class Course {
         const { x, z } = this.toWorld(d, u);
         this.boxes.push({ id: this.boxes.length, x, y: this.terrainAt(x, z) + 1.25, z, d, u });
       }
-      d += rng.range(215, 270);
+      d += rng.range(150, 200);
     }
   }
 

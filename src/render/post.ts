@@ -72,7 +72,7 @@ export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITY: Record<Quality, { scale: number; shadow: number; ao: 'off' | 'Medium' | 'High'; trees: number; trail: number; flakes: number; smaa: SMAAPreset }> = {
   low: { scale: 0.7, shadow: 1024, ao: 'off', trees: 0.5, trail: 1024, flakes: 2500, smaa: SMAAPreset.LOW },
   medium: { scale: 1, shadow: 2048, ao: 'off', trees: 0.75, trail: 2048, flakes: 5000, smaa: SMAAPreset.MEDIUM },
-  high: { scale: 1.25, shadow: 4096, ao: 'Medium', trees: 1, trail: 2048, flakes: 9000, smaa: SMAAPreset.HIGH },
+  high: { scale: 1.25, shadow: 4096, ao: 'Medium', trees: 1, trail: 4096, flakes: 9000, smaa: SMAAPreset.HIGH },
   ultra: { scale: 2, shadow: 4096, ao: 'High', trees: 1.7, trail: 4096, flakes: 14000, smaa: SMAAPreset.ULTRA },
 };
 

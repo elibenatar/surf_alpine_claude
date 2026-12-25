@@ -397,7 +397,7 @@ export class RiderModel {
       fragmentShader: `varying vec3 vN, vP, vL; uniform sampler2D uNoise; uniform float uTime, uK;
         void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 2.5);
         float c = smoothstep(0.14, 0.0, texture2D(uNoise, vL.zy * 0.12 + vL.x * 0.05).b);
-        float a = (0.07 + 0.6 * f + 0.4 * c) * uK; gl_FragColor = vec4(mix(vec3(0.35, 0.75, 1.0), vec3(1.0), c) * (0.8 + 1.4 * f), a); }`,
+        float a = (0.07 + 0.6 * f + 0.4 * c) * uK * smoothstep(1.5, 5.0, distance(cameraPosition, vP)); gl_FragColor = vec4(mix(vec3(0.35, 0.75, 1.0), vec3(1.0), c) * (0.8 + 1.4 * f), a); }`,
     });
     this.shield = new THREE.Mesh(new THREE.IcosahedronGeometry(1.32, 5), sm);
     this.shield.position.y = 0.95;

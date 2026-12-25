@@ -138,7 +138,7 @@ export const BIOMES: Record<BiomeId, Biome> = {
       sunElev: 9, sunAzim: 22, sunColor: 0xffd0ac, sunPower: 2.5, zenith: 0x33456e, horizon: 0x93706f, sunGlow: 0xd8683c,
       ground: 0x4a3434, ambient: 0.75, clouds: 0.75, cloudColor: 0x7a4a48, stars: 0.1, aurora: 0, fogColor: 0x62525c,
       fogDensity: 0.00030, snowTint: 0xdfe2ec, rockA: 0x2e2a2c, rockB: 0x141214, strata: 0.1, lava: 1, ash: 0.95, snowfall: 0.1,
-      embers: 1, exposure: 1.26, foliage: 0x2a2422, foliageSnow: 0.2, bloom: 0.85, saturation: 1.05,
+      embers: 1, exposure: 1.10, foliage: 0x2a2422, foliageSnow: 0.2, bloom: 0.85, saturation: 1.05,
     },
   },
   aurora: {

@@ -108,8 +108,8 @@ export function terrainPatch(rock: Record<string, THREE.IUniform>, trail: Record
         snow = mix(snow, snow * vec3(0.80, 0.90, 1.0), gTrail * 0.5);
         snow = mix(snow, snow * vec3(0.96, 0.975, 1.0), gGroom * 0.5);
         if (uAsh > 0.0) {
-          float a = smoothstep(0.42, 0.72, texture2D(uNoise, p.xz * 0.0165).r + 0.25 * texture2D(uNoise, p.xz * 0.14).g - 0.1);
-          snow = mix(snow, vec3(0.16, 0.145, 0.15), a * uAsh * (1.0 - 0.75 * gGroom) * (0.35 + 0.65 * smoothstep(-2.0, 10.0, vAux.w)));
+          float a = smoothstep(0.40, 0.58, texture2D(uNoise, p.xz * 0.0165).r + 0.25 * texture2D(uNoise, p.xz * 0.14).g - 0.1);
+          snow = mix(snow, vec3(0.09, 0.085, 0.095), a * uAsh * (1.0 - 0.6 * gGroom) * (0.35 + 0.65 * smoothstep(-2.0, 10.0, vAux.w)));
         }
         if (gIce > 0.01) {
           float crack = smoothstep(0.10, 0.0, texture2D(uNoise, p.xz * 0.019).b) + 0.5 * smoothstep(0.08, 0.0, texture2D(uNoise, p.xz * 0.075 + 0.3).b);

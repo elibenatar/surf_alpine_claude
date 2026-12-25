@@ -114,6 +114,9 @@ export class ItemWorld {
       const back = aim < 0;
       const v = back ? -14 : Math.max(sp + 24, 44);
       const o = back ? -2.4 : 2.4;
+      // Throw along the hill, not level with the horizon, or it sails over everyone close by.
+      const dir = Math.sign(v) * 8;
+      const fall = (c.heightAt(who.x + fx * dir, who.z + fz * dir) - c.heightAt(who.x, who.z)) / 8;
       let target = -1;
       if (item === 'red' && !back) {
         const t = all.find((a) => a.racing && a.rank === who.rank - 1);
@@ -121,7 +124,7 @@ export class ItemWorld {
       }
       this.balls.push({
         id: this.nextId++, kind: item, owner: who.slot, target, x: who.x + fx * o, y: who.y + 0.8, z: who.z + fz * o,
-        vx: fx * v, vy: 1, vz: fz * v, age: 0, bounces: 0, lock: 0, straight: target < 0,
+        vx: fx * v, vy: fall * Math.abs(v) + 0.8, vz: fz * v, age: 0, bounces: 0, lock: 0, straight: target < 0,
       });
     } else if (item === 'blue') {
       this.balls.push({
@@ -238,8 +241,13 @@ export class ItemWorld {
           az = -look;
         }
         const cur = Math.atan2(b.vx, -b.vz);
-        const turn = clamp(wrapAngle(Math.atan2(ax, -az) - cur), -3 * dt, 3 * dt);
-        const sp = damp(Math.hypot(b.vx, b.vz), Math.max(43, Math.hypot(t.vx, t.vz) + 14), 2, dt);
+        const off = wrapAngle(Math.atan2(ax, -az) - cur);
+        const rate = (dist < 16 ? 7 : 3) * dt;
+        const turn = clamp(off, -rate, rate);
+        const tv = Math.hypot(t.vx, t.vz);
+        // Ran past them: drop back rather than circling at full speed.
+        const want = dist < 30 && Math.abs(off) > 1.2 ? tv * 0.45 + 4 : dist < 16 ? tv + 9 : Math.max(43, tv + 14);
+        const sp = damp(Math.hypot(b.vx, b.vz), want, dist < 30 ? 5 : 2, dt);
         b.vx = Math.sin(cur + turn) * sp;
         b.vz = -Math.cos(cur + turn) * sp;
       }
@@ -312,7 +320,7 @@ export class ItemWorld {
       if (!r.racing || (r.slot === b.owner && b.age < 1)) continue;
       const dx = r.x - b.x;
       const dz = r.z - b.z;
-      if (dx * dx + dz * dz > 1.55 * 1.55 || b.y - r.y > 2.6 || r.y - b.y > 1.1) continue;
+      if (dx * dx + dz * dz > 1.55 * 1.55 || b.y - r.y > 2.6 || r.y - b.y > (b.straight ? 1.1 : 1.6)) continue;
       if (!r.untouchable) this.events.push({ t: 'hit', slot: r.slot, by: b.owner, cause: b.kind });
       return this.pop(b);
     }

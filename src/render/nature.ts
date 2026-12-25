@@ -428,8 +428,8 @@ function cardGeometry(h: number, r: number): THREE.BufferGeometry {
 export function buildRocks(course: Course, mat: THREE.Material, sun: SunMap, bin: Bin): THREE.Group {
   const group = new THREE.Group();
   const icy = course.biomeId === 'glacier';
-  for (let v = 0; v < 4; v++) {
-    const ico = new THREE.IcosahedronGeometry(1, 9);
+  const shape = (v: number, detail: number) => {
+    const ico = new THREE.IcosahedronGeometry(1, detail);
     ico.deleteAttribute('uv');
     ico.deleteAttribute('normal');
     const g = mergeVertices(ico, 1e-4);
@@ -453,37 +453,45 @@ export function buildRocks(course: Course, mat: THREE.Material, sun: SunMap, bin
       p.setXYZ(i, q.x, q.y, q.z);
     }
     g.computeVertexNormals();
+    return g;
+  };
+  for (let v = 0; v < 4; v++) {
     const list = course.rocks.filter((r) => r.v === v);
-    if (!list.length) {
-      g.dispose();
-      continue;
-    }
+    if (!list.length) continue;
+    const shapes = [bin.add(shape(v, 9)), bin.add(shape(v, 2))];
     // Split along the run so the frustum can reject most of them.
-    const span = 260;
+    const span = 120;
     const groups = new Map<number, typeof list>();
     for (const r of list) {
       const k = Math.floor(-r.z / span);
       (groups.get(k) ?? groups.set(k, []).get(k)!).push(r);
     }
-    bin.add(g);
     for (const rs of groups.values()) {
-      const gi = bin.add(g.clone());
-      const im = new THREE.InstancedMesh(gi, mat, rs.length);
       const s = new Float32Array(rs.length);
-      const o = new THREE.Object3D();
-      rs.forEach((r, i) => {
+      const mats = rs.map((r, i) => {
+        s[i] = sun.at(r.x, r.z);
+        const o = new THREE.Object3D();
         o.position.set(r.x, r.y, r.z);
         o.rotation.set(0, r.rot, 0);
         o.scale.set(r.s * 1.05, r.s * r.sy * 1.15, r.s);
         o.updateMatrix();
-        im.setMatrixAt(i, o.matrix);
-        s[i] = sun.at(r.x, r.z);
+        return o.matrix;
       });
-      gi.setAttribute('iSun', new THREE.InstancedBufferAttribute(s, 1));
-      im.castShadow = im.receiveShadow = true;
-      im.computeBoundingSphere();
-      bin.add(im);
-      group.add(im);
+      const mid = new THREE.Box3().setFromPoints(rs.map((r) => new THREE.Vector3(r.x, r.y, r.z))).getCenter(new THREE.Vector3());
+      const lod = new THREE.LOD();
+      lod.position.copy(mid);
+      shapes.forEach((g, level) => {
+        const gi = bin.add(g.clone());
+        const im = new THREE.InstancedMesh(gi, mat, rs.length);
+        mats.forEach((m, i) => im.setMatrixAt(i, m));
+        gi.setAttribute('iSun', new THREE.InstancedBufferAttribute(s, 1));
+        im.position.copy(mid).negate();
+        im.castShadow = im.receiveShadow = true;
+        im.computeBoundingSphere();
+        bin.add(im);
+        lod.addLevel(im, level === 0 ? 0 : 170);
+      });
+      group.add(lod);
     }
   }
   return group;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const MAX = 520; // points kept per rider
-const SIZE = 150; // metres covered by the map
+const SIZE = 125; // metres covered by the map
 
 /**
  * Carved tracks. Each rider lays a ribbon; every frame the ribbons near the
@@ -16,14 +16,14 @@ export class Trails {
   private mat: THREE.ShaderMaterial;
 
   constructor(riders: number, readonly res = 2048) {
-    this.target = new THREE.WebGLRenderTarget(res, res, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+    this.target = new THREE.WebGLRenderTarget(res, res, { type: THREE.UnsignedByteType, format: THREE.RGFormat, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
     this.uniforms = { uTrail: { value: this.target.texture }, uTrailPos: { value: new THREE.Vector3(0, 0, SIZE) } };
     this.mat = new THREE.ShaderMaterial({
       vertexShader: 'attribute vec2 side; varying vec2 vS; void main(){ vS = side; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
       // R: groove depth, G: thrown-up berm. y < 0 marks a break in the ribbon.
       fragmentShader: `varying vec2 vS; void main(){ if (vS.y < 0.999 && vS.y > 0.001) { if (vS.y < 0.5) discard; }
         float a = abs(vS.x); float w = clamp(vS.y, 0.0, 1.0);
-        float g = smoothstep(0.55, 0.38, a); float b = smoothstep(0.42, 0.62, a) * smoothstep(1.0, 0.68, a);
+        float g = smoothstep(0.66, 0.16, a); float b = smoothstep(0.36, 0.68, a) * smoothstep(1.0, 0.66, a);
         gl_FragColor = vec4(g, b, 0.0, 1.0) * w; }`,
       blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true,

@@ -289,7 +289,7 @@ export class View {
       q.set(s.qx, s.qy, s.qz, s.qw);
       m.root.quaternion.copy(q);
       // Anyone between the lens and your rider would fill the screen.
-      m.root.visible = s.slot === f.me || this.camera.position.distanceToSquared(m.root.position) > 7;
+      m.root.visible = s.slot === f.me || this.camera.position.distanceToSquared(m.root.position) > 10;
       if (s.mode === Mode.Crash) {
         // Tumble about the shoulder rather than the board.
         const pivot = new THREE.Vector3(0, 0.75, 0);
@@ -345,7 +345,7 @@ export class View {
     const speed = s ? Math.hypot(s.vx, s.vy, s.vz) : 0;
     const boost = s && s.flags & (F.Boosting | F.Yeti | F.Surf) ? 1 : 0;
     const prev = L.get<number>('uBlur');
-    L.set('uBlur', damp(prev, f.orbit ? 0 : 0.045 * smoothstep(26, 58, speed) + 0.045 * boost, 5, dt));
+    L.set('uBlur', damp(prev, f.orbit ? 0 : 0.03 * smoothstep(26, 58, speed) + 0.04 * boost, 5, dt));
     L.set('uFrost', damp(L.get<number>('uFrost'), f.blizzard * 0.8, 2.5, dt));
     this.flash = Math.max(0, this.flash - dt * 2.4);
     L.set('uFlash', this.flash * 0.7);

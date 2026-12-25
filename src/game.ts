@@ -18,6 +18,11 @@ import { Menus, type Prefs } from './ui/menus';
 const now = () => performance.now() / 1000;
 const PREF_KEY = 'surf-alpine-prefs';
 
+function setHash(hash: string) {
+  try {
+    history.replaceState(null, '', location.pathname + location.search + hash);
+  } catch { /* sandboxed frame */ }
+}
 function loadPrefs(): Prefs {
   const d: Prefs = { name: '', outfit: Math.floor(Math.random() * OUTFITS.length), quality: 'high', volume: 0.7, autoScale: true };
   try {
@@ -116,7 +121,8 @@ export class Game {
   private last = now();
   private shownTips = 0;
   private loadToken = 0;
-  readonly canHost = typeof RTCPeerConnection !== 'undefined' && !(window as { claude?: unknown }).claude;
+  /** The single-file build is for previews inside sandboxed frames, where WebRTC is blocked. */
+  readonly canHost = import.meta.env.MODE !== 'single' && typeof RTCPeerConnection !== 'undefined';
 
   constructor(canvas: HTMLCanvasElement) {
     this.view = new View(canvas);
@@ -225,7 +231,7 @@ export class Game {
         this.leave(why);
       },
     };
-    if (l.online) history.replaceState(null, '', `${location.pathname}${location.search}#${l.lobby.code}`);
+    if (l.online) setHash(`#${l.lobby.code}`);
     relobby();
   }
   async create() {
@@ -258,7 +264,7 @@ export class Game {
     this.input.enabled = false;
     this.hud.el.hidden = true;
     this.loadToken++;
-    history.replaceState(null, '', location.pathname + location.search);
+    setHash('');
     this.menus.home('', error);
     if (!this.attract) void this.startAttract();
   }
