@@ -131,6 +131,56 @@ describe('protocol', () => {
   });
 });
 
+it.each(['green', 'red'] as const)('a %s snowball stays on the snow all the way down', (kind) => {
+  for (const id of ['alpine', 'redrock'] as const) {
+    const c = new Course(id, 3);
+    const w = new ItemWorld(c);
+    const at = (slot: number, d: number) => {
+      const p = c.toWorld(d, 0);
+      const y = c.heightAt(p.x, p.z);
+      return { slot, ...p, y, px: p.x, py: y, pz: p.z, vx: 0, vz: 0, yaw: c.heading(d), live: 0, untouchable: false, racing: true, rank: slot } as Target;
+    };
+    const riders = [at(0, 600), at(1, 100)];
+    w.use(kind, riders[1], 1, riders);
+    let high = 0;
+    let n = 0;
+    for (let i = 0; i < 60 * 6 && w.balls.length; i++, n++) {
+      w.step(1 / 60, riders, () => false);
+      const b = w.balls[0];
+      if (b && b.y - c.heightAt(b.x, b.z) > 0.9) high++;
+    }
+    expect(n).toBeGreaterThan(60);
+    expect(high / n).toBeLessThan(0.1);
+  }
+});
+
+describe('rails', () => {
+  /** Rides at a rail from `off` metres to one side of it. */
+  const approach = (r: (typeof course.rails)[number], off: number, from: number, input: (t: number) => Partial<ReturnType<typeof noInput>>) => {
+    const q = new Rider(course);
+    q.place(r.d0 + from, 0, 22);
+    q.pos.x = r.pts[0] + off + course.centerX(r.d0 + from) - course.centerX(r.d0);
+    q.pos.y = course.heightAt(q.pos.x, q.pos.z);
+    // Start already moving down the slope, not level with the horizon.
+    q.vel.y = (course.heightAt(q.pos.x + q.vel.x * 0.1, q.pos.z + q.vel.z * 0.1) - q.pos.y) / 0.1;
+    for (let t = 0; t < 1.6; t += 1 / 120) {
+      q.step({ ...noInput(), ...input(t) });
+      if (q.mode === Mode.Grind) return q.rail === r;
+    }
+    return false;
+  };
+  it('take riders who come at the ramp a little off line', () => {
+    for (const r of course.rails) for (const off of [-2, 0, 2]) expect(approach(r, off, -22, () => ({}))).toBe(true);
+  });
+  it('catch a jump from beside them', () => {
+    const tries = course.rails.flatMap((r) => [-1.5, 1.5].map((off) => approach(r, off, 1, (t) => ({ jump: t < 0.1 }))));
+    expect(tries.filter(Boolean).length / tries.length).toBeGreaterThan(0.85);
+  });
+  it('let go of anyone steering away', () => {
+    for (const r of course.rails) for (const s of [-1, 1]) expect(approach(r, s * 1.5, -22, () => ({ steer: s }))).toBe(false);
+  });
+});
+
 it('strong catch-up items never go to the leader', () => {
   const lead = Object.fromEntries(itemOdds(0)) as Record<string, number>;
   const last = Object.fromEntries(itemOdds(1)) as Record<string, number>;

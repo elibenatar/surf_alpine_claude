@@ -86,6 +86,10 @@ export class Rider {
   private railRel = 0;
   private railBlend = 0;
   private railCool = 0;
+  private railBase = 0;
+  private railSlide = 0;
+  private railSkip = -1; // rail just left on purpose
+  private want = 0; // raw steering this step, for telling 'line me up' from 'let me go'
   grindT = 0;
 
   tricks = new TrickBook();
@@ -157,6 +161,7 @@ export class Rider {
       return;
     }
     const steerIn = this.controllable ? clamp(input.steer, -1, 1) : 0;
+    this.want = steerIn;
     this.steer = damp(this.steer, steerIn, 9, dt);
     this.boosting = false;
 
@@ -212,6 +217,7 @@ export class Rider {
     v.y += G_SLOPE * (g.ny * g.ny - 1) * dt;
     v.z += G_SLOPE * g.ny * g.nz * dt;
 
+    this.railGuide(dt);
     const f = this.forward(_f);
     speed = v.length();
     let delta = 0;
@@ -414,6 +420,7 @@ export class Rider {
     if (this.controllable && input.jump) this.load = Math.min(1, this.load + dt / 0.5);
     else this.load = damp(this.load, 0, 8, dt);
 
+    this.railGuide(dt);
     this.pos.addScaledVector(v, dt);
     if (this.tryRail()) return;
     const h = c.heightAt(this.pos.x, this.pos.z);
@@ -424,6 +431,7 @@ export class Rider {
     const c = this.course;
     const v = this.vel;
     this.pos.y = h;
+    this.railSkip = -1;
     c.sample(this.pos.x, this.pos.z, _g);
     this.n.set(_g.nx, _g.ny, _g.nz);
     const impact = Math.max(0, -v.dot(this.n));
@@ -461,6 +469,44 @@ export class Rider {
   }
 
   // --- rails ----------------------------------------------------------------
+  /** Steering hard away from a rail means the player does not want it. */
+  private leaving(side: number): boolean {
+    return Math.abs(this.want) > 0.5 && Math.abs(side) > 0.4 && Math.sign(this.want) !== Math.sign(side);
+  }
+  /**
+   * Eases the rider onto a rail they are clearly going for: riding at its ramp,
+   * or in the air beside it. It lines them up; `tryRail` makes the connection.
+   */
+  private railGuide(dt: number) {
+    if (this.railCool > 0.1 || !this.controllable || this.yetiT > 0) return;
+    const air = this.mode === Mode.Air;
+    const d = this.d;
+    const v = this.vel;
+    const hs = Math.hypot(v.x, v.z);
+    if (hs < 5) return;
+    for (const r of this.course.rails) {
+      const reach = r.d0 - d;
+      if (reach > (air ? 12 : 24) || d > (air ? r.d1 - 2 : r.d0 + 1) || r.id === this.railSkip) continue;
+      railPoint(r, d, _a);
+      const side = _a.x - this.pos.x;
+      if (Math.abs(side) > (air ? 4 : 3.2) || this.leaving(side)) continue;
+      const above = this.pos.y - _a.y;
+      if (air && reach < 0 && (above < -1.2 || above > 4.5)) continue;
+      const look = clamp(hs * 0.3, 5, 9);
+      railPoint(r, d + look, _b);
+      const line = Math.atan2(_b.x - _a.x, _a.z - _b.z); // the rail's own heading
+      if (Math.abs(wrapAngle(Math.atan2(v.x, -v.z) - line)) > 0.6) continue;
+      if (air) {
+        const wish = Math.sin(line) * hs + clamp(side * 5, -7, 7);
+        v.x += clamp(wish - v.x, -30 * dt, 30 * dt);
+      } else {
+        const aim = Math.atan2(_b.x - this.pos.x, this.pos.z - _b.z);
+        const turn = clamp(wrapAngle(aim - Math.atan2(v.x, -v.z)) * 9, -1.6, 1.6);
+        this.yaw += turn * (1 - 0.5 * Math.abs(this.want)) * dt;
+      }
+      return;
+    }
+  }
   private tryRail(): boolean {
     if (this.railCool > 0 || !this.controllable || this.yetiT > 0) return false;
     const d = this.d;
@@ -476,12 +522,16 @@ export class Rider {
       const z = lerp(r.pts[i * 3 + 2], r.pts[i * 3 + 5], k);
       const lateral = Math.hypot(this.pos.x - x, this.pos.z - z);
       const vertical = this.pos.y - y;
-      const entry = d < r.d0 + 5;
-      if (lateral > (entry ? 1.3 : 1.05) || vertical < (entry ? -0.55 : -0.3) || vertical > (entry ? 1.0 : 0.5)) continue;
-      if (!entry && this.vel.y > 2.5) continue;
+      const entry = d < r.d0 + 6;
+      const air = this.mode === Mode.Air;
+      // From the snow you board at the ramp; from the air, anywhere along it, even a little low.
+      if (r.id === this.railSkip || (!air && !entry) || this.leaving(x - this.pos.x)) continue;
+      if (lateral > 1.8 || vertical < (entry ? -1.2 : -0.9) || vertical > (entry ? 1.1 : 0.7)) continue;
       this.railTangent(r, i, _a);
       const along = this.vel.dot(_a);
-      if (Math.abs(along) < this.speed * 0.55 || along < 4) continue;
+      if (Math.abs(along) < this.speed * 0.5 || along < 4) continue;
+      // Still on the way up from a jump: wait for the drop onto it.
+      if (air && !entry && this.vel.y - _a.y * along > 1.5) continue;
       // Bank whatever was thrown on the way in.
       if (this.mode === Mode.Air && this.bigAir && this.airT > 0.3) {
         const tr = this.tricks.land(this.spin, this.flip, this.grabTime, this.airT, 2);
@@ -496,7 +546,9 @@ export class Rider {
       this.railSpeed = Math.max(along, 13);
       _b.set(0, 0, -1).applyQuaternion(this.q);
       const rel = wrapAngle(Math.atan2(_b.x, -_b.z) - Math.atan2(_a.x, -_a.z));
-      this.railRel = Math.round(rel / (Math.PI / 2)) * (Math.PI / 2);
+      this.railBase = Math.abs(rel) > Math.PI / 2 ? Math.PI : 0;
+      this.railRel = this.railBase;
+      this.railSlide = 0;
       this.railBlend = 0;
       this.grindT = 0;
       this.mode = Mode.Grind;
@@ -524,9 +576,12 @@ export class Rider {
     this.railSpeed = Math.max(this.railSpeed, 11);
     this.railS += this.railSpeed * this.railDir * dt;
     if (input.jump) this.load = Math.min(1, this.load + dt / 0.5);
-    const pop = !input.jump && this.jumpHeld;
+    const pop = !input.jump && this.jumpHeld && this.grindT > 0.12;
 
-    if (Math.abs(this.steer) > 0.55) this.railRel = Math.sign(this.steer) * (Math.PI / 2);
+    // Hold a direction to slide sideways, let go to straighten up.
+    const slide = Math.abs(this.steer) > 0.4;
+    this.railRel = slide ? Math.sign(this.steer) * (Math.PI / 2) : this.railBase;
+    if (slide) this.railSlide += dt;
     this.vel.copy(_a).multiplyScalar(this.railSpeed);
     this.n.set(0, 1, 0).addScaledVector(_a, -_a.y).normalize();
 
@@ -543,7 +598,7 @@ export class Rider {
     this.boost = Math.min(1, this.boost + dt * 0.07);
 
     if (this.railS >= r.length || pop) {
-      const res = this.tricks.endGrind(this.grindT, Math.abs(Math.sin(this.railRel)) > 0.5, r.kind);
+      const res = this.tricks.endGrind(this.grindT, this.railSlide > 0.2, r.kind);
       if (res) {
         this.boost = Math.min(1, this.boost + res.points / 2400);
         this.events.push({ t: 'land', impact: 0, quality: 2, trick: res });
@@ -551,6 +606,11 @@ export class Rider {
       this.events.push({ t: 'grind', on: false });
       this.rail = null;
       this.railCool = 0.35;
+      if (pop && Math.abs(this.want) > 0.4) {
+        // Jumping off to one side is a way out; a straight hop lands back on the rail.
+        this.railSkip = r.id;
+        this.vel.x += Math.cos(Math.atan2(_a.x, -_a.z)) * Math.sign(this.want) * 4.5;
+      }
       this.vel.y += pop ? 3.6 + 3.8 * this.load : 1.4;
       if (pop) this.events.push({ t: 'ollie', power: this.load });
       // Board points back down the hill unless the player keeps turning it.
@@ -681,6 +741,16 @@ export class Rider {
       this.stuckT = 0;
     } else if (this.stuckT > 5) this.reset();
   }
+}
+
+/** Point on a rail at distance `d` down the run, carried on in a straight line past either end. */
+export function railPoint(r: Rail, d: number, out: Vector3): Vector3 {
+  const n = r.pts.length / 3 - 1;
+  const t = ((d - r.d0) / (r.d1 - r.d0)) * n;
+  const i = clamp(Math.floor(t), 0, n - 1);
+  const k = t - i;
+  const p = r.pts;
+  return out.set(lerp(p[i * 3], p[i * 3 + 3], k), lerp(p[i * 3 + 1], p[i * 3 + 4], clamp01(k)), lerp(p[i * 3 + 2], p[i * 3 + 5], k));
 }
 
 export function quatFromBasis(q: Quaternion, m11: number, m21: number, m31: number, m12: number, m22: number, m32: number, m13: number, m23: number, m33: number): Quaternion {

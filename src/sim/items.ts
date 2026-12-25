@@ -60,9 +60,12 @@ export interface Ball {
   id: number; kind: BallKind; owner: number; target: number;
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   age: number; bounces: number; lock: number; straight: boolean;
+  gap: number; // height above the snow it is rolling on
 }
 export interface Hazard { id: number; kind: 'ice' | 'fake'; owner: number; x: number; y: number; z: number; age: number }
 export interface Avalanche { id: number; owner: number; d: number; speed: number; age: number; life: number }
+
+const BALL_RADIUS = 0.55;
 
 /** What the item world needs to know about each rider. */
 export interface Target {
@@ -114,22 +117,25 @@ export class ItemWorld {
       const back = aim < 0;
       const v = back ? -14 : Math.max(sp + 24, 44);
       const o = back ? -2.4 : 2.4;
-      // Throw along the hill, not level with the horizon, or it sails over everyone close by.
-      const dir = Math.sign(v) * 8;
-      const fall = (c.heightAt(who.x + fx * dir, who.z + fz * dir) - c.heightAt(who.x, who.z)) / 8;
       let target = -1;
       if (item === 'red' && !back) {
-        const t = all.find((a) => a.racing && a.rank === who.rank - 1);
+        const t = all.filter((a) => a.racing && a.slot !== who.slot && a.rank < who.rank).sort((a, z) => z.rank - a.rank)[0];
         if (t) target = t.slot;
       }
+      // Throws that are nearly on line are nudged onto it, leading a moving rider.
+      const dir = target < 0 ? aimAssist(who, Math.abs(v), back, all) : who.yaw;
+      const x = who.x + fx * o;
+      const z = who.z + fz * o;
+      const ground = c.heightAt(x, z) + BALL_RADIUS;
+      const gap = Math.max(0, who.y + 0.5 - ground);
       this.balls.push({
-        id: this.nextId++, kind: item, owner: who.slot, target, x: who.x + fx * o, y: who.y + 0.8, z: who.z + fz * o,
-        vx: fx * v, vy: fall * Math.abs(v) + 0.8, vz: fz * v, age: 0, bounces: 0, lock: 0, straight: target < 0,
+        id: this.nextId++, kind: item, owner: who.slot, target, x, y: ground + gap, z,
+        vx: Math.sin(dir) * v, vy: 0, vz: -Math.cos(dir) * v, age: 0, bounces: 0, lock: 0, straight: target < 0, gap,
       });
     } else if (item === 'blue') {
       this.balls.push({
         id: this.nextId++, kind: 'blue', owner: who.slot, target: -1, x: who.x, y: who.y + 3, z: who.z,
-        vx: 0, vy: 0, vz: -40, age: 0, bounces: 0, lock: 0, straight: false,
+        vx: 0, vy: 0, vz: -40, age: 0, bounces: 0, lock: 0, straight: false, gap: 0,
       });
     } else if (item === 'ice' || item === 'fake') {
       const ahead = aim > 0;
@@ -218,61 +224,16 @@ export class ItemWorld {
       return;
     }
     if (b.age > (b.kind === 'red' ? 14 : 9) || -b.z > COURSE_LENGTH + 60) return this.pop(b);
-    if (!b.straight) {
-      const t = riders[b.target];
-      if (!t || !t.racing) b.straight = true;
-      else {
-        const dist = Math.hypot(t.x - b.x, t.z - b.z);
-        const d = -b.z;
-        let ax: number;
-        let az: number;
-        if (dist < 48) {
-          const lead = Math.min(0.5, dist / 60);
-          ax = t.x + t.vx * lead - b.x;
-          az = t.z + t.vz * lead - b.z;
-        } else {
-          // Follow the run until the target is in sight, drifting towards their line.
-          const look = 16;
-          const tu = t.x - c.centerX(-t.z);
-          const w = c.halfWidth(d + look) * 0.7;
-          let u = clamp(tu, -w, w);
-          if (c.sectionAt(d + look).island) u = (b.x - c.centerX(d) >= 0 ? 1 : -1) * w * 0.85;
-          ax = c.centerX(d + look) + u - b.x;
-          az = -look;
-        }
-        const cur = Math.atan2(b.vx, -b.vz);
-        const off = wrapAngle(Math.atan2(ax, -az) - cur);
-        const rate = (dist < 16 ? 7 : 3) * dt;
-        const turn = clamp(off, -rate, rate);
-        const tv = Math.hypot(t.vx, t.vz);
-        // Ran past them: drop back rather than circling at full speed.
-        const want = dist < 30 && Math.abs(off) > 1.2 ? tv * 0.45 + 4 : dist < 16 ? tv + 9 : Math.max(43, tv + 14);
-        const sp = damp(Math.hypot(b.vx, b.vz), want, dist < 30 ? 5 : 2, dt);
-        b.vx = Math.sin(cur + turn) * sp;
-        b.vz = -Math.cos(cur + turn) * sp;
-      }
-    }
-    b.vy -= 22 * dt;
-    const ox = b.x;
-    const oz = b.z;
+    if (!b.straight) this.home(b, dt, riders);
+    // Snowballs roll: they hug the snow, dropping to it quickly after a throw or off a lip.
+    const run = Math.hypot(b.vx, b.vz) * dt;
+    const from = c.heightAt(b.x, b.z);
     b.x += b.vx * dt;
-    b.y += b.vy * dt;
     b.z += b.vz * dt;
-    const h = c.heightAt(b.x, b.z) + 0.55;
-    if (b.y < h) {
-      const rise = h - b.y;
-      const run = Math.hypot(b.vx, b.vz) * dt;
-      // Rolling into something near vertical: bounce back off it.
-      if (rise > run * 1.3 + 0.12 && b.age > 0.1) {
-        const u = b.x - c.centerX(-b.z);
-        b.vx = -Math.sign(u || 1) * Math.abs(b.vx) * 0.9;
-        b.x = ox;
-        b.bounces++;
-      }
-      b.y = h;
-      const slope = (h - (c.heightAt(ox, oz) + 0.55)) / dt;
-      b.vy = Math.max(slope, -b.vy * 0.25);
-    }
+    const to = c.heightAt(b.x, b.z);
+    if (from - to > run * 1.3 + 0.1) b.gap += from - to;
+    b.gap = Math.max(0, b.gap * Math.exp(-8 * dt) - 1.5 * dt);
+    b.y = to + BALL_RADIUS + b.gap;
     // Trees and rocks stop reds; greens ricochet.
     let gone = false;
     c.forObstacles(-b.z - 3, -b.z + 3, (o) => {
@@ -320,10 +281,69 @@ export class ItemWorld {
       if (!r.racing || (r.slot === b.owner && b.age < 1)) continue;
       const dx = r.x - b.x;
       const dz = r.z - b.z;
-      if (dx * dx + dz * dz > 1.55 * 1.55 || b.y - r.y > 2.6 || r.y - b.y > (b.straight ? 1.1 : 1.6)) continue;
+      if (dx * dx + dz * dz > 1.55 * 1.55 || b.y - r.y > 2.6 || r.y - b.y > (b.straight ? 1.2 : 1.9)) continue;
       if (!r.untouchable) this.events.push({ t: 'hit', slot: r.slot, by: b.owner, cause: b.kind });
       return this.pop(b);
     }
+  }
+
+  /** Steers a red after its target. */
+  private home(b: Ball, dt: number, riders: Target[]) {
+    const c = this.course;
+    const t = riders.find((r) => r?.slot === b.target);
+    if (!t || !t.racing) {
+      b.straight = true;
+      return;
+    }
+    const dx = t.x - b.x;
+    const dz = t.z - b.z;
+    const dist = Math.hypot(dx, dz);
+    const d = -b.z;
+    const tv = Math.hypot(t.vx, t.vz);
+    const speed = Math.hypot(b.vx, b.vz);
+    const cur = Math.atan2(b.vx, -b.vz);
+    let ax: number;
+    let az: number;
+    if (dist < 70) {
+      // Aim where they will be, less so as it closes, so a late swerve is followed rather than guessed at.
+      const lead = Math.min(0.6, dist / 45);
+      ax = dx + t.vx * lead;
+      az = dz + t.vz * lead;
+    } else {
+      // Follow the run until the target is in sight, drifting towards their line.
+      const look = 18;
+      const w = c.halfWidth(d + look) * 0.7;
+      let u = clamp(t.x - c.centerX(-t.z), -w, w);
+      if (c.sectionAt(d + look).island) u = (b.x - c.centerX(d) >= 0 ? 1 : -1) * w * 0.85;
+      ax = c.centerX(d + look) + u - b.x;
+      az = -look;
+    }
+    let off = wrapAngle(Math.atan2(ax, -az) - cur);
+    const past = dist < 30 && Math.abs(off) > 1.2;
+    if (dist > 14 && !past) {
+      // On the way it weaves between trees. Only in the last few metres can cover save you.
+      const sx = Math.sin(cur);
+      const sz = -Math.cos(cur);
+      let nearest = Math.min(24, dist - 6);
+      c.forObstacles(d - 2, d + 26, (o) => {
+        const ox = o.x - b.x;
+        const oz = o.z - b.z;
+        const ahead = ox * sx + oz * sz;
+        const side = oz * sx - ox * sz; // positive: to its right
+        const clear = o.r + 1.4 - Math.abs(side);
+        if (ahead < 0 || ahead > nearest || clear < 0 || b.y > o.y1 || b.y < o.y0) return;
+        nearest = ahead;
+        off = Math.atan2(clear + 0.3, Math.max(ahead - o.r, 1)) * (side >= 0 ? -1 : 1);
+      });
+    }
+    const rate = (dist < 18 ? 9 : 5) * dt;
+    const dir = cur + clamp(off, -rate, rate);
+    // Under someone in the air it keeps pace and waits for them to land.
+    const under = dist < 7 && t.y - b.y > 1.7;
+    const want = past ? tv * 0.45 + 4 : under ? tv : dist < 12 ? tv + 12 : dist < 30 ? tv + 17 : Math.max(54, tv + 22);
+    const sp = damp(speed, want, dist < 30 ? 6 : 3, dt);
+    b.vx = Math.sin(dir) * sp;
+    b.vz = -Math.cos(dir) * sp;
   }
 
   private stepBlue(b: Ball, dt: number, riders: Target[]) {
@@ -370,6 +390,30 @@ export class ItemWorld {
           this.events.push({ t: 'hit', slot: r.slot, by: b.owner, cause: 'blue' });
     this.pop(b);
   }
+}
+
+/** Heading for a straight throw, pulled onto the nearest rider if one is within about 14 degrees of the line. */
+function aimAssist(who: Target, speed: number, back: boolean, all: Target[]): number {
+  const s = back ? -1 : 1;
+  let best = 75;
+  let dir = who.yaw;
+  for (const t of all) {
+    if (t.slot === who.slot || !t.racing) continue;
+    let ax = t.x - who.x;
+    let az = t.z - who.z;
+    const dist = Math.hypot(ax, az);
+    if (dist < 3 || dist > best) continue;
+    for (let i = 0; i < 4; i++) {
+      const time = Math.min(2, Math.hypot(ax, az) / speed);
+      ax = t.x + t.vx * time - who.x;
+      az = t.z + t.vz * time - who.z;
+    }
+    const a = Math.atan2(ax * s, -az * s);
+    if (Math.abs(wrapAngle(a - who.yaw)) > 0.25) continue;
+    best = dist;
+    dir = a;
+  }
+  return dir;
 }
 
 function sweptDist(r: Target, x: number, z: number): number {

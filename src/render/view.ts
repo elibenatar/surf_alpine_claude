@@ -16,7 +16,7 @@ import { OUTFITS, RiderModel, warmRiders } from './riderModel';
 import { Sky } from './sky';
 import { SunMap, Terrain, makeMaterials } from './terrain';
 import { makeNoiseTextures } from './textures';
-import { Trails } from './trails';
+import { BALL_TRACKS, Trails } from './trails';
 
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 const SHADOW_HALF = 78;
@@ -155,7 +155,7 @@ export class View {
 
     progress(0.45, 'Grooming the piste');
     await breathe();
-    const trails = bin.add(new Trails(8, q.trail));
+    const trails = bin.add(new Trails(8 + BALL_TRACKS, q.trail));
     const sun = new SunMap(course);
     const mats = makeMaterials(course, trails.uniforms, bin);
     const terrain = new Terrain(course, mats.near, mats.far, sun, bin);
@@ -314,6 +314,7 @@ export class View {
     w.props.update(this.clock, cam.position);
     w.boxes.update(this.clock, dt, cam);
     w.items.update(f.renderTime, dt, cam, f.avalanches);
+    w.items.tracks((id, x, z, vx, vz, on) => w.trails.add(8 + (id % BALL_TRACKS), x, z, vx, vz, 0.42, on));
     w.puffs.update(dt);
     w.billows.update(dt);
     // Avalanches shake the ground as they close in.

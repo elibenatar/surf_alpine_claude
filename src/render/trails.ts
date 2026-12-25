@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 const MAX = 520; // points kept per rider
+/** Extra ribbons shared by snowballs in flight. */
+export const BALL_TRACKS = 8;
 const SIZE = 125; // metres covered by the map
 
 /**

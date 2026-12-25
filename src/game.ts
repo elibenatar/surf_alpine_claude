@@ -121,6 +121,9 @@ export class Game {
   private attract: { director: Director; states: RiderState[]; focus: number; until: number } | null = null;
   private last = now();
   private shownTips = 0;
+  private railTips = 0;
+  private grindTips = 0;
+  private tipUntil = 0;
   private loadToken = 0;
   /** The single-file build is for previews inside sandboxed frames, where WebRTC is blocked. */
   readonly canHost = import.meta.env.MODE !== 'single' && typeof RTCPeerConnection !== 'undefined';
@@ -486,6 +489,11 @@ export class Game {
     r.readyAt = r.simT + 0.35;
   }
 
+  private railTip(text: string, secs: number) {
+    this.hud.tip(text);
+    this.tipUntil = now() + secs;
+  }
+
   private simulate(target: number) {
     const r = this.race!;
     const rd = r.rider;
@@ -548,6 +556,12 @@ export class Game {
           this.view.kick(1);
           this.view.splash(r.state, 1);
           if (e.cause !== 'landing' && e.cause !== 'obstacle') this.view.flashScreen(0.55, e.cause === 'blue' ? 0x9cc4ff : 0xffffff);
+        } else if (e.t === 'grind') {
+          if (e.on) {
+            this.sound.clank();
+            this.view.kick(0.16);
+            if (this.grindTips++ < 3) this.railTip(`Grinding. Steer to slide, ${this.input.usingPad ? 'A' : 'Space'} to jump off`, 2.4);
+          }
         } else if (e.t === 'bump') this.sound.land(e.speed);
         else if (e.t === 'reset') this.view.flashScreen(1);
       }
@@ -646,6 +660,24 @@ export class Game {
     }, now());
     if (r.finishedAt !== null && r.closing < Infinity) this.hud.tip(`Results in ${Math.max(0, Math.ceil(r.closing - time))}`);
 
+    // Teach rails the first few times one is coming up.
+    if (rd && r.finishedAt === null && rd.mode === Mode.Ride && this.railTips < 3 && now() > this.tipUntil + 6 && r.simT > r.readyAt + 3.5) {
+      const near = r.course.rails.find((q) => q.d0 - rd.d > 12 && q.d0 - rd.d < 45 && Math.abs(q.pts[0] - rd.pos.x) < 9);
+      if (near) {
+        this.railTips++;
+        this.railTip('Rail ahead: ride up its ramp, or jump beside it, and you lock on', 3);
+      }
+    }
+    if (this.tipUntil && now() > this.tipUntil && r.finishedAt === null) {
+      this.hud.tip('');
+      this.tipUntil = 0;
+    }
+    // Who a red would chase, or is chasing.
+    const prey = new Set<number>();
+    if (rd && r.finishedAt === null) {
+      if (r.item === 'red' && r.simT > r.readyAt) prey.add(order[order.indexOf(r.me) - 1]);
+      for (const b of r.snap?.balls ?? []) if (b.kind === 'red' && b.owner === r.me) prey.add(b.target);
+    }
     // Name tags.
     const cam = this.view.camera;
     const v = new THREE.Vector3();
@@ -654,10 +686,12 @@ export class Game {
       v.set(s.x, s.y + (s.flags & F.Yeti ? 3.3 : 2.25), s.z);
       const dist = v.distanceTo(cam.position);
       v.project(cam);
-      const on = v.z < 1 && dist < 85 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && s.mode !== Mode.Reset && blind < 0.4;
+      const hunted = prey.has(slot);
+      el.classList.toggle('prey', hunted);
+      const on = v.z < 1 && dist < (hunted ? 320 : 85) && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && s.mode !== Mode.Reset && blind < 0.4;
       el.style.display = on ? '' : 'none';
       if (on) {
-        const k = clamp(1.15 - dist / 95, 0.5, 1);
+        const k = hunted ? 1 : clamp(1.15 - dist / 95, 0.5, 1);
         el.style.transform = `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((0.5 - v.y * 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(2)})`;
       }
     }

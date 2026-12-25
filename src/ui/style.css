@@ -169,9 +169,10 @@ kbd { font: 700 15px/1 var(--text); background: #e1e9f2; border-radius: 3px; pad
 .hud-feed div { display: flex; align-items: center; gap: 6px; }
 .hud-feed b { color: #fff; border-bottom: 3px solid var(--c); line-height: 1; }
 .hud-feed img { width: 30px; height: 30px; }
-.hud-tip { position: absolute; left: 50%; bottom: 29vh; transform: translateX(-50%); background: rgb(9 26 46 / .82); padding: 9px 20px; border-radius: 4px; font: 600 18px/1.3 var(--text); text-shadow: none; opacity: 0; transition: opacity .3s; text-align: center; max-width: 80vw; }
+.hud-tip { position: absolute; left: 50%; top: 32vh; transform: translateX(-50%); background: rgb(9 26 46 / .82); padding: 9px 20px; border-radius: 4px; font: 600 18px/1.3 var(--text); text-shadow: none; opacity: 0; transition: opacity .3s; text-align: center; max-width: 80vw; }
 .hud-tip.on { opacity: 1; }
 .hud-tags .tag { position: absolute; left: 0; top: 0; font-size: 20px; font-weight: 800; padding: 0 7px 1px; border-bottom: 4px solid var(--c); white-space: nowrap; will-change: transform; }
+.hud-tags .prey { z-index: 1; background: #c9190b; border-color: #fff; text-shadow: none; padding-bottom: 2px; }
 
 @keyframes pop { from { transform: translateX(var(--tx, 0)) scale(.8); } }
 .hud-warn { --tx: -50%; }

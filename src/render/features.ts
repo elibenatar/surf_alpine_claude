@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { COURSE_LENGTH, type Course, type Prop } from '../sim/course';
+import { railPoint } from '../sim/rider';
 import { clamp01, fbm } from '../core/math';
 import { Bin, U, patch, std } from './atmo';
 import { canvasTexture } from './textures';
@@ -93,6 +94,68 @@ export function buildRamps(course: Course, snow: THREE.Material, sun: SunMap, bi
   return group;
 }
 
+/** Lit arrows on the snow leading to each rail, and a marker over its start that reads from far up the hill. */
+function railGuides(course: Course, bin: Bin): THREE.Mesh {
+  const pos: number[] = [];
+  const phase: number[] = [];
+  const idx: number[] = [];
+  const p = new THREE.Vector3();
+  const vert = (x: number, y: number, z: number, f: number) => {
+    pos.push(x, y, z);
+    phase.push(f);
+    return pos.length / 3 - 1;
+  };
+  for (const r of course.rails) {
+    railPoint(r, r.d0, p);
+    const q = railPoint(r, r.d0 + 5, new THREE.Vector3());
+    const fx = q.x - p.x;
+    const fz = q.z - p.z;
+    const l = Math.hypot(fx, fz);
+    const f = [fx / l, fz / l];
+    const s = [-f[1], f[0]];
+    // Chevrons, draped over the snow. Each is two arms of a few quads.
+    for (let k = 0; k < 4; k++) {
+      const back = 10.5 + (3 - k) * 2.6;
+      for (const side of [-1, 1]) {
+        let prev: number[] | null = null;
+        for (let j = 0; j <= 4; j++) {
+          const out = (j / 4) * 1.15 * side;
+          const row = [0, 0.75].map((along) => {
+            const a = -back - Math.abs(out) * 0.8 + along;
+            const x = p.x + f[0] * a + s[0] * out;
+            const z = p.z + f[1] * a + s[1] * out;
+            return vert(x, course.heightAt(x, z) + 0.09, z, k * 0.25);
+          });
+          if (prev) idx.push(prev[0], row[0], prev[1], row[0], row[1], prev[1]);
+          prev = row;
+        }
+      }
+    }
+    // Downward-pointing marker above the start.
+    const top = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([a, b]) => vert(p.x + a * 0.42, p.y + 3.5, p.z + b * 0.42, 2));
+    const tip = vert(p.x, p.y + 2.6, p.z, 2);
+    const cap = vert(p.x, p.y + 3.7, p.z, 2);
+    for (let i = 0; i < 4; i++) idx.push(top[i], top[(i + 1) % 4], tip, top[(i + 1) % 4], top[i], cap);
+  }
+  const g = bin.add(new THREE.BufferGeometry());
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('phase', new THREE.Float32BufferAttribute(phase, 1));
+  g.setIndex(idx);
+  const m = bin.add(patch(new THREE.MeshBasicMaterial({ color: course.biome.look.stars > 0.5 ? new THREE.Color(0.05, 1.15, 1.5) : new THREE.Color(0, 0.13, 1), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }), {
+    key: 'railguide', vertexPars: 'attribute float phase; varying float vF;', vertexTransform: 'if (phase > 1.5) transformed.y += 0.22 * sin(uTime * 3.2);', vertexMain: 'vF = phase;',
+    fragPars: 'varying float vF;',
+    // The chevrons light in turn, running towards the rail.
+    color: `{ float near = distance(vAtmoPos, cameraPosition);
+      float run = fract(uTime * 1.5 - vF);
+      diffuseColor.a = vF > 1.5 ? 0.9 * smoothstep(5.0, 11.0, near) : (0.42 + 0.53 * smoothstep(0.55, 1.0, 1.0 - run)) * smoothstep(1.5, 5.0, near);
+      diffuseColor.a *= smoothstep(230.0, 150.0, near); }`,
+  }));
+  const mesh = new THREE.Mesh(g, m);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 15;
+  return mesh;
+}
+
 export function buildRails(course: Course, bin: Bin): THREE.Group {
   const group = new THREE.Group();
   const steel = bin.add(std({ color: 0xc9ced6, metalness: 0.95, roughness: 0.27, envMapIntensity: 1.3 }, { key: 'steel' }));
@@ -181,6 +244,7 @@ export function buildRails(course: Course, bin: Bin): THREE.Group {
     }
     if (posts.length) add(mergeGeometries(posts), r.kind === 'log' ? bark : legs);
   }
+  group.add(railGuides(course, bin));
   return group;
 }
 

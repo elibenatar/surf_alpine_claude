@@ -36,7 +36,7 @@ function ballMaterial(kind: BallKind) {
   });
 }
 
-interface BallView { mesh: THREE.Group; kind: BallKind; px: number; py: number; pz: number; seen: boolean; pts: { t: number; x: number; y: number; z: number }[] }
+interface BallView { mesh: THREE.Group; kind: BallKind; px: number; py: number; pz: number; dx: number; dz: number; seen: boolean; pts: { t: number; x: number; y: number; z: number }[] }
 
 export class ItemsView {
   group = new THREE.Group();
@@ -138,7 +138,7 @@ export class ItemsView {
         halo.scale.setScalar(b.kind === 'blue' ? 5 : 2.9);
         m.add(s, halo);
         this.group.add(m);
-        v = { mesh: m, kind: b.kind, px: b.x, py: b.y, pz: b.z, seen: true, pts: [] };
+        v = { mesh: m, kind: b.kind, px: b.x, py: b.y, pz: b.z, dx: 0, dz: 0, seen: true, pts: [] };
         this.balls.set(b.id, v);
       }
       v.pts.push({ t, x: b.x, y: b.y, z: b.z });
@@ -149,6 +149,11 @@ export class ItemsView {
         this.group.remove(v.mesh);
         this.balls.delete(id);
       }
+  }
+  /** Where each rolling snowball touches the snow, so it can press a track. */
+  tracks(add: (id: number, x: number, z: number, vx: number, vz: number, on: boolean) => void) {
+    for (const [id, v] of this.balls)
+      if (v.kind !== 'blue' && v.dx * v.dx + v.dz * v.dz > 1e-6) add(id, v.px, v.pz, v.dx, v.dz, v.py - this.course.heightAt(v.px, v.pz) < 0.85);
   }
   update(time: number, dt: number, cam: THREE.PerspectiveCamera, avalanches: SnapAvalanche[]) {
     for (const v of this.balls.values()) {
@@ -173,6 +178,8 @@ export class ItemsView {
         this.puffs.emit(v.px + dx * f + (Math.random() - 0.5) * 0.4, v.py + (y - v.py) * f - (v.kind === 'blue' ? 0 : 0.35), v.pz + dz * f + (Math.random() - 0.5) * 0.4,
           dx / dt * 0.2 + (Math.random() - 0.5) * 2, Math.random() * 2.4, dz / dt * 0.2 + (Math.random() - 0.5) * 2, 0.45 + Math.random() * 0.4, 0.22, 0.85, 0.5, 2, 2, 0.5 + r * 0.5, 0.5 + g * 0.5, 0.5 + b * 0.5);
       }
+      v.dx = dx;
+      v.dz = dz;
       v.px = x;
       v.py = y;
       v.pz = z;

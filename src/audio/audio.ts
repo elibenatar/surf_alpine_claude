@@ -103,6 +103,11 @@ export class Sound {
     this.hiss(420, 0.28 + i * 0.012, Math.min(0.9, 0.2 + i * 0.035), 0.7, 120, 'lowpass');
     this.tone(95, 42, 0.18, Math.min(0.6, i * 0.03), 'sine');
   }
+  /** Board meeting steel. */
+  clank() {
+    [523, 1310, 2140].forEach((f, i) => this.tone(f, f * 0.985, 0.16 - i * 0.03, 0.13 - i * 0.03, 'triangle'));
+    this.hiss(3200, 0.12, 0.35, 2.5, 1800);
+  }
   trick(level: number) {
     const base = [523, 587, 659, 784, 880][Math.min(4, level)];
     [1, 1.25, 1.5].forEach((m, i) => this.tone(base * m, base * m, 0.22, 0.12, 'triangle', i * 0.055));

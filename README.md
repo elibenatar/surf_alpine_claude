@@ -21,14 +21,16 @@ Open the printed address. **Create a lobby** gives you a five-character code and
 | Use item (hold W to throw ahead, S to throw behind) | E | LB |
 | Look back, reset, menu | C, R, Esc | Stick click, View, Menu |
 
-Tuck just before GO for a launch boost. Landed tricks fill the boost meter and add to your final score.
+Tuck just before GO for a launch boost. To grind, ride up the small ramp at the start of a rail, or jump anywhere beside one: you are drawn onto it. Glowing arrows mark the way in. Steer on the rail to slide, jump to hop, or steer and jump to leave.
+
+Landed tricks fill the boost meter and add to your final score.
 
 ## Items
 
 | Item | Effect | Counter |
 |---|---|---|
-| Green snowball | Flies straight, ricochets off trees and rocks | Dodge, or drop something behind you |
-| Red snowball | Homes on the rider ahead of you | A dropped item, or cut behind a tree |
+| Green snowball | Rolls straight, ricochets off trees and rocks; a near-perfect aim is nudged onto its target | Dodge, or drop something behind you |
+| Red snowball | Rolls after the rider ahead of you, whose name turns red | A dropped item, or cut behind a tree |
 | Blue snowball | Hunts the leader | Be mid-trick worth 280+ points when it drops |
 | Cocoa, triple cocoa | Speed burst | |
 | Ice shield | Blocks one hit | |
