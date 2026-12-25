@@ -139,6 +139,16 @@ it('strong catch-up items never go to the leader', () => {
   expect(last.yeti).toBeGreaterThan(0);
 });
 
+it('drops late updates but follows a rider whose clock was wound back', () => {
+  const D = new Director(course, [{ slot: 0, id: 'p', name: 'P', bot: false, outfit: 0, skill: 0.5 }], 3);
+  const send = (t: number, z: number) => D.receive({ ...blankState(0), t, z });
+  send(58, -800);
+  send(57.95, -790);
+  expect(D.entries[0].st.z).toBe(-800);
+  send(43, -850);
+  expect(D.entries[0].st.z).toBe(-850);
+});
+
 it('a bot takes over when a player leaves', () => {
   const D = new Director(course, [{ slot: 0, id: 'p', name: 'P', bot: false, outfit: 0, skill: 0.5 }], 3);
   for (let i = 0; i < 60 * 6; i++) D.tick();

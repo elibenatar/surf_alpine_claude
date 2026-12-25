@@ -2,7 +2,7 @@ import { Bot } from './bot';
 import { COURSE_LENGTH, type Course } from './course';
 import { ITEMS, ItemWorld, ROLL_TIME, rollItem, type ItemEvent, type ItemId, type Target } from './items';
 import { Mode, Rider, STEP } from './rider';
-import { F, blankState, readRider, type RiderState } from './state';
+import { isStale, F, blankState, readRider, type RiderState } from './state';
 import { Rng, clamp, hashInt } from '../core/math';
 
 export interface RosterEntry { slot: number; id: string; name: string; bot: boolean; outfit: number; skill: number }
@@ -84,7 +84,7 @@ export class Director {
 
   receive(s: RiderState) {
     const e = this.entry(s.slot);
-    if (!e || e.bot || s.t < e.st.t) return;
+    if (!e || e.bot || isStale(s.t, e.st.t)) return;
     Object.assign(e.st, s);
   }
   /** A player left: a bot picks up their board where they were. */

@@ -87,5 +87,7 @@ export function parseState(v: DataView, o: number): RiderState {
     score: v.getUint32(o + 46, true), live: v.getUint32(o + 50, true),
   };
 }
+/** Late packets are dropped, but a clock that jumped well back is a new timeline to follow. */
+export const isStale = (t: number, last: number) => t < last && t > last - 1;
 export const stateIsSane = (s: RiderState) =>
   Number.isFinite(s.x + s.y + s.z + s.t + s.crashSpin) && Math.abs(s.x) < 1e5 && Math.abs(s.y) < 1e4 && Math.abs(s.z) < 1e4;

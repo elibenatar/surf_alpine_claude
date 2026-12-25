@@ -11,7 +11,7 @@ import { COURSE_LENGTH, Course } from './sim/course';
 import { Director, applySelf, startSpot, type RaceEvent, type RosterEntry } from './sim/director';
 import { BLUE_DODGE_POINTS, BLUE_LOCK_TIME, ITEM_INFO, ITEMS, ROLL_TIME, type ItemId } from './sim/items';
 import { Mode, Rider, STEP } from './sim/rider';
-import { F, blankState, readRider, type RiderState } from './sim/state';
+import { F, blankState, isStale, readRider, type RiderState } from './sim/state';
 import { Hud } from './ui/hud';
 import { Menus, type Prefs } from './ui/menus';
 
@@ -41,7 +41,8 @@ class Track {
   }
   push(s: RiderState) {
     const l = this.buf[this.buf.length - 1];
-    if (l && s.t <= l.t) return;
+    if (l && (s.t === l.t || isStale(s.t, l.t))) return;
+    if (l && s.t < l.t) this.buf.length = 0;
     this.buf.push(s);
     if (this.buf.length > 24) this.buf.shift();
   }

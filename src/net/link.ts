@@ -2,7 +2,7 @@ import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
 import { BIOME_IDS } from '../sim/biomes';
 import { COURSE_VERSION, randomSeed, type Course } from '../sim/course';
 import { COUNTDOWN, Director, type RaceEvent, type RosterEntry } from '../sim/director';
-import { stateIsSane, type RiderState } from '../sim/state';
+import { isStale, stateIsSane, type RiderState } from '../sim/state';
 import { clamp } from '../core/math';
 import {
   cleanName, decodeSnapshot, decodeState, encodeSnapshot, encodeState, makeCode,
@@ -280,7 +280,7 @@ export class HostLink implements Link {
       if (t - this.lastLobby > 2 && this.guests.size) this.pushLobby();
       return;
     }
-    let budget = 45; // after a long stall, slip the clock rather than freeze
+    let budget = 600; // catch up ten seconds at most; past that, slip the clock rather than freeze
     while (D.time < this.raceTime() && budget-- > 0) D.tick();
     if (budget <= 0) this.startedAt = t - COUNTDOWN - D.time;
     if (D.events.length) {
@@ -375,7 +375,7 @@ export class ClientLink implements Link {
         if (!(d instanceof ArrayBuffer)) return;
         link.silent = 0;
         const s = decodeSnapshot(d);
-        if (!s || s.time < link.lastSnapT) return;
+        if (!s || isStale(s.time, link.lastSnapT)) return;
         link.lastSnapT = s.time;
         link.on.snapshot?.(s);
       });
@@ -402,9 +402,10 @@ export class ClientLink implements Link {
     const rtt = now() - c;
     // Trust the quickest round trip seen; let the estimate age so drift is corrected.
     this.bestRtt *= 1.05;
-    if (rtt <= this.bestRtt) {
+    const target = h + rtt / 2 - now();
+    if (rtt < 0.5 && Math.abs(target - this.offset) > 0.75) this.offset = target; // the host's clock slipped
+    else if (rtt <= this.bestRtt) {
       this.bestRtt = rtt;
-      const target = h + rtt / 2 - now();
       this.offset = this.samples++ < 3 ? target : this.offset + (target - this.offset) * 0.3;
     }
   }
