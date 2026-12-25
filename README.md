@@ -45,7 +45,9 @@ Bluebird Alps, Hokkaido Powder, Blue Glacier, Red Rock Dusk, Ember Caldera and A
 
 ## Hosting it for friends
 
-The game is static files. `npm run build` writes `dist/`, which can go on any static host that serves over HTTPS.
+The game is static files, and `.github/workflows/pages.yml` puts them on GitHub Pages every time `main` changes. It needs one setting, once: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
+
+To use another host, `npm run build` writes `dist/`, which works on any static host that serves over HTTPS.
 
 - The host's browser runs the race. If the host leaves, the race ends. If anyone else leaves, a bot takes their board.
 - Browsers find each other through the free public [PeerJS](https://peerjs.com) broker, then talk directly over WebRTC. To run your own broker, use `npm run broker` and add `?broker=your-host:9000` to the address, or build with `VITE_PEER_BROKER` set.
